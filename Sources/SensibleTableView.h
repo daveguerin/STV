@@ -8,7 +8,6 @@
  *
  */
 
-
 /// The STV release version as an Objective-C string literal.
 ///
 /// Version 7.1.0 requires iOS 16 or later.
@@ -23,6 +22,7 @@
 #import "SCDateDefinition.h"
 #import "SCDictionaryDefinition.h"
 #import "SCEntityDefinition.h"
+#import "SCIPAddressCell.h"
 #import "SCImageView.h"
 #import "SCNumberDefinition.h"
 #import "SCSearchViewController.h"

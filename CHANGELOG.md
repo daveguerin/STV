@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+* Adds `SCIPAddressCell` and `SCPropertyTypeIPAddress` for four-octet IPv4
+  editing with an NSString binding, including generated Core Data String
+  attributes and user-defaults forms.
+  Each octet accepts ASCII decimal input from 0 through 255. Partial/invalid
+  values never overwrite saved data; complete values commit without leading
+  zeroes. All-empty input stores an empty string unless the value is required.
+  The octet stack aligns with the standard text-field control column. A read-only
+  mode displays assigned strings without editing or persistence, including
+  generated readonly NSString properties. Octets fit their displayed digits
+  without gaps beside the body-font dots, including during live editing.
+  Disables the numeric-keypad popover on iPadOS 26 and later, with the full
+  numbers/punctuation keyboard as a fallback on older iPads.
+
 * Restores the point-based `SCControlCell.maxTextLabelWidth` contract by removing
   the additional 45% title-width restriction introduced during the Auto Layout
   migration. Changing the cap schedules constraint and layout updates. When space

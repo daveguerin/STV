@@ -8,15 +8,15 @@
  */
 
 #import "SCTableViewSection.h"
-#import "SCTableViewModel.h"
-#import "SCGlobals.h"
-#import "SCClassDefinition.h"
-#import "SCStringDefinition.h"
 #import "SCArrayStore.h"
-#import "SCEntityDefinition.h"
+#import "SCClassDefinition.h"
 #import "SCCoreDataStore.h"
+#import "SCEntityDefinition.h"
+#import "SCGlobals.h"
+#import "SCIPAddressCell.h"
+#import "SCStringDefinition.h"
+#import "SCTableViewModel.h"
 #import <objc/runtime.h>
-
 
 @interface SCTableViewSection ()
 
@@ -25,7 +25,6 @@
 @property (nonatomic, strong) UITableViewHeaderFooterView *footerContainer;
 
 @end
-
 
 @interface SCTableViewSection () {
     BOOL commitChangesLive;
@@ -93,7 +92,6 @@
     return self;
 }
 
-
 - (void)invalidateCellSizingPolicy {
     /*
      Access only materialized cells: an array section's cells getter may fetch
@@ -149,7 +147,6 @@
             constraint.active = NO;
         }
     }
-
 
     if (fixedHeight >= 0) {
         NSLayoutConstraint *height = [container.contentView.heightAnchor constraintEqualToConstant:fixedHeight];
@@ -436,17 +433,14 @@
     }
 }
 
-
 - (UIViewController *)generatedDetailViewControllerForCellAtIndexPath:(NSIndexPath *)indexPath {
     return [[self cellAtIndex:indexPath.row] generatedDetailViewController:indexPath];
 }
-
 
 - (void)rollbackToInitialCellValues {
     if ([self isKindOfClass:[SCArrayOfItemsSection class]]) {
         return;
     }
-
 
     for (SCTableViewCell *cell in self.cells) {
         if ([cell isKindOfClass:[SCTableViewCell class]]) {
@@ -455,9 +449,7 @@
     }
 }
 
-
 @end
-
 
 @interface SCObjectSection ()
 
@@ -466,7 +458,6 @@
 - (void)setEditableStateForCell:(SCTableViewCell *)cell withPropertyDefinition:(SCPropertyDefinition *)propertyDefinition inEditingMode:(BOOL)editing;
 
 @end
-
 
 @implementation SCObjectSection
 
@@ -485,7 +476,6 @@
 + (instancetype)sectionWithHeaderTitle:(NSString *)sectionHeaderTitle boundObject:(NSObject *)object boundObjectStore:(SCDataStore *)store propertyGroup:(SCPropertyGroup *)group {
     return [[[self class] alloc] initWithHeaderTitle:sectionHeaderTitle boundObject:object boundObjectStore:store propertyGroup:group];
 }
-
 
 - (instancetype)initWithHeaderTitle:(NSString *)sectionHeaderTitle boundObject:(NSObject *)object {
     return [self initWithHeaderTitle:sectionHeaderTitle boundObject:object boundObjectDefinition:nil propertyGroup:nil];
@@ -641,12 +631,10 @@
 - (void)generateCellsForEditingState:(BOOL)editing {
     [self removeAllCells];
 
-
     if ([self.boundObjectStore isKindOfClass:[SCMissingFrameworkDataStore class]]) {
         [self addCell:[SCTableViewCell cellWithText:[(SCMissingFrameworkDataStore *)self.boundObjectStore missingFrameworkDataDefinition].missingFrameworkMessage]];
         return;
     }
-
 
     // Generate cells based on the classDefinition's propertyGroup
     SCDataDefinition *objectDefinition = [self.boundObjectStore definitionForObject:self.boundObject];
@@ -824,6 +812,18 @@
             if (!readOnlyProperty && (propertyDataType == SCDataTypeNSString || propertyDataType == SCDataTypeDictionaryItem || propertyDataType == SCDataTypeTransformable)) {
                 if (!cell) {
                     cell = [SCTextFieldCell cellWithText:propertyTitle placeholder:nil boundObject:boundObj textFieldTextPropertyName:propertyName];
+                }
+            }
+
+            break;
+        case SCPropertyTypeIPAddress:
+            if (propertyDataType == SCDataTypeNSString || propertyDataType == SCDataTypeDictionaryItem || propertyDataType == SCDataTypeTransformable) {
+                if (!cell) {
+                    cell = [SCIPAddressCell cellWithText:propertyTitle boundObject:boundObj ipAddressPropertyName:propertyName];
+                }
+
+                if ([cell isKindOfClass:[SCIPAddressCell class]]) {
+                    ((SCIPAddressCell *)cell).readOnly = readOnlyProperty;
                 }
             }
 
@@ -1084,7 +1084,6 @@
 
 @end
 
-
 @interface SCArrayOfItemsSection () {
     NSIndexPath *_backedUpSelectedCellIndexPath;
 }
@@ -1103,7 +1102,6 @@
 - (UIViewController *)getDetailViewControllerForCell:(SCTableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)indexPath withItem:(NSObject *)item;
 - (SCTableViewModel *)getCustomDetailModelForRowAtIndexPath:(NSIndexPath *)indexPath;
 - (void)presentDetailViewController:(UIViewController *)detailViewController forCell:(SCTableViewCell *)cell forRowAtIndexPath:(NSIndexPath *)indexPath withPresentationMode:(SCPresentationMode)mode;
-
 
 - (BOOL)shouldAddItem:(NSObject *)item itemModel:(SCTableViewModel *)itemModel;
 - (BOOL)shouldUpdateItem:(NSObject *)item atIndexPath:(NSIndexPath *)indexPath itemModel:(SCTableViewModel *)itemModel;
@@ -1130,7 +1128,6 @@
 
 @end
 
-
 @interface SCArrayOfItemsSection () {
     BOOL itemsInSync;
     __weak SCTableViewModel *activeDetailModel;
@@ -1143,7 +1140,6 @@
 + (instancetype)sectionWithHeaderTitle:(NSString *)sectionHeaderTitle dataStore:(SCDataStore *)store {
     return [[[self class] alloc] initWithHeaderTitle:sectionHeaderTitle dataStore:store];
 }
-
 
 - (instancetype)init {
     if ((self = [super init])) {
@@ -1206,7 +1202,6 @@
         }
     }
 }
-
 
 // overrides superclass
 - (void)setOwnerTableViewModel:(SCTableViewModel *)ownerTableViewModel {
@@ -1277,7 +1272,6 @@
     itemsInSync = FALSE;
 }
 
-
 // overrides superclass
 - (void)setExpanded:(BOOL)expanded {
     itemsInSync = FALSE;
@@ -1290,7 +1284,6 @@
     if ([self.dataStore isKindOfClass:[SCMissingFrameworkDataStore class]]) {
         return [NSMutableArray arrayWithObject:[SCTableViewCell cellWithText:[(SCMissingFrameworkDataStore *)self.dataStore missingFrameworkDataDefinition].missingFrameworkMessage]];
     }
-
 
     if (!itemsInSync && !(self.expandCollapseCell && !(self.expandCollapseCell.ownerSectionExpanded))) {
         if (self.autoFetchItems) {
@@ -1370,10 +1363,10 @@
 
             _isFetchingItems = TRUE;
             [self.dataStore asynchronousFetchObjectsWithOptions:self.dataFetchOptions success:^(NSArray *results) {
-                self->_isFetchingItems = FALSE; 
+                self->_isFetchingItems = FALSE;
                 [self didFetchItems:results sender:sender];
             } failure:^(NSError *error) {
-                self->_isFetchingItems = FALSE; 
+                self->_isFetchingItems = FALSE;
                 [self.fetchItemsCell stopActivityIndicator];
 
                 if (self.sectionActions.fetchItemsFromStoreFailed) {
@@ -1401,7 +1394,6 @@
         self.ownerTableViewModel.sectionActions.didFetchItemsFromStore(self, mutableFetchedItems);
     }
 
-
     NSInteger insertionIndex = -1;
     if (self.dataFetchOptions.batchSize) {
         [self removeSpecialCellsFromItems];
@@ -1416,7 +1408,6 @@
 
     BOOL fetchCellExists = [self fetchItemsCellExists];
     [self addSpecialCellsToItems];
-
 
     if (self.fetchItemsCell) {
         [self.fetchItemsCell didFetchItems];
@@ -1459,7 +1450,6 @@
     if (self.expandCollapseCell) {
         [self.mutableItems insertObject:self.expandCollapseCell atIndex:0];
     }
-
 
     if (!self.expandCollapseCell || self.expandCollapseCell.ownerSectionExpanded) {
         if (!self.mutableItems.count && self.placeholderCell) {
@@ -1664,7 +1654,6 @@
         return cell;
     }
 
-
     NSIndexPath *indexPath = [NSIndexPath indexPathForRow:index inSection:[self.ownerTableViewModel indexForSection:self]];
 
     // Check if the user provides custom identifiers for cells
@@ -1738,7 +1727,6 @@
     itemsInSync = FALSE;
     [self.mutableItems removeAllObjects];
     [self.dataFetchOptions resetBatchOffset];
-
 
     if ([self.ownerTableViewModel.viewController isKindOfClass:[SCTableViewController class]]) {
         SCTableViewController *tableViewController = (SCTableViewController *)self.ownerTableViewModel.viewController;
@@ -2308,7 +2296,6 @@
     return detailViewController;
 }
 
-
 - (void)willDeselectCellAtIndexPath:(NSIndexPath *)indexPath {
     if (activeDetailModel) {
         SCTableViewModel *detailModel = [self modelForViewController:activeDetailModel.viewController];
@@ -2341,7 +2328,6 @@
     _backedUpSelectedCellIndexPath = self.selectedCellIndexPath;
     self.selectedCellIndexPath = nil;
 
-
     NSUInteger index = [self.ownerTableViewModel indexForSection:self];
     NSIndexPath *indexPath = [NSIndexPath indexPathForRow:NSNotFound inSection:index];
 
@@ -2352,7 +2338,6 @@
     else if (self.ownerTableViewModel.sectionActions.didCreateItem) {
         self.ownerTableViewModel.sectionActions.didCreateItem(self, tempItem);
     }
-
 
     if (self.ownerTableViewModel.activeCell.autoResignFirstResponder) {
         [self.ownerTableViewModel.activeCell resignFirstResponder];
@@ -2410,7 +2395,6 @@
     [self presentDetailViewController:detailViewController forCell:nil forRowAtIndexPath:indexPath withPresentationMode:presentationMode];
 }
 
-
 - (void)commitEditingStyle:(UITableViewCellEditingStyle)editingStyle forCellAtIndexPath:(NSIndexPath *)indexPath {
     if (editingStyle == UITableViewCellEditingStyleInsert) {
         [self dispatchEventAddNewItem];
@@ -2422,7 +2406,6 @@
 
 - (void)dispatchEventRemoveRowAtIndexPath:(NSIndexPath *)indexPath {
     [self.ownerTableViewModel clearLastReturnedCellData];
-
 
     NSObject *object = [self.items objectAtIndex:indexPath.row];
 
@@ -2664,7 +2647,6 @@
         return;
     }
 
-
     NSUInteger sectionIndex = [self.ownerTableViewModel indexForSection:self];
     NSUInteger newItemIndex = [self.items indexOfObjectIdenticalTo:newItem];
 
@@ -2706,7 +2688,6 @@
     [self.ownerTableViewModel.tableView scrollToRowAtIndexPath:newRowIndexPath atScrollPosition:UITableViewScrollPositionNone animated:YES];
 
     [self.ownerTableViewModel.tableView selectRowAtIndexPath:newRowIndexPath animated:TRUE scrollPosition:UITableViewScrollPositionNone];
-
 
     if (!self.autoSelectNewItemCell) {
         [self.ownerTableViewModel.tableView deselectRowAtIndexPath:newRowIndexPath animated:TRUE];
@@ -2767,7 +2748,6 @@
         [self.ownerTableViewModel.tableView selectRowAtIndexPath:self.selectedCellIndexPath animated:NO scrollPosition:UITableViewScrollPositionNone];
     }
 }
-
 
 - (void)handleDetailViewControllerDidLoad:(UIViewController *)detailViewController {
     SCTableViewModel *detailModel = [self modelForViewController:detailViewController];
@@ -2885,7 +2865,6 @@
 
     [self setActiveDetailModel:nil];
 
-
     // The following is required to fix an iOS 8 UISearchController bug not automatically deselecting cells
     if (cancelTapped && [self.ownerTableViewModel isKindOfClass:[SCArrayOfItemsModel class]] && self.selectedCellIndexPath) {
         SCArrayOfItemsModel *arrayOfItemsModel = (SCArrayOfItemsModel *)self.ownerTableViewModel;
@@ -2915,7 +2894,6 @@
     }
 }
 
-
 - (void)handleDetailViewControllerWillGainFocus:(UIViewController *)detailViewController {
     [self handleDetailViewControllerDidLoad:detailViewController];
     [self handleDetailViewControllerWillPresent:detailViewController];
@@ -2944,7 +2922,6 @@
     }
 }
 
-
 #pragma mark -
 #pragma mark SCTableViewControllerDelegate methods
 
@@ -2971,7 +2948,6 @@
 - (void)tableViewControllerDidDismiss:(SCTableViewController *)tableViewController cancelButtonTapped:(BOOL)cancelTapped doneButtonTapped:(BOOL)doneTapped {
     [self handleDetailViewControllerDidDismiss:tableViewController cancelButtonTapped:cancelTapped doneButtonTapped:doneTapped];
 }
-
 
 - (void)tableViewControllerWillGainFocus:(SCTableViewController *)tableViewController {
     [self handleDetailViewControllerWillGainFocus:tableViewController];
@@ -3020,7 +2996,6 @@
     [self handleDetailViewControllerDidDismiss:viewController cancelButtonTapped:cancelTapped doneButtonTapped:doneTapped];
 }
 
-
 - (void)viewControllerWillGainFocus:(SCViewController *)viewController {
     [self handleDetailViewControllerWillGainFocus:viewController];
 }
@@ -3043,7 +3018,6 @@
 
 @end
 
-
 @implementation SCArrayOfObjectsSection
 
 + (instancetype)sectionWithHeaderTitle:(NSString *)sectionHeaderTitle items:(NSMutableArray *)sectionItems itemsDefinition:(SCDataDefinition *)definition {
@@ -3057,7 +3031,6 @@
 + (instancetype)sectionWithHeaderTitle:(NSString *)sectionHeaderTitle entityDefinition:(SCEntityDefinition *)definition filterPredicate:(NSPredicate *)predicate {
     return [[[self class] alloc] initWithHeaderTitle:sectionHeaderTitle entityDefinition:definition filterPredicate:predicate];
 }
-
 
 - (instancetype)init {
     if ((self = [super init])) {
@@ -3091,7 +3064,6 @@
 
     return self;
 }
-
 
 //overrides superclass
 - (void)setAttributesTo:(SCPropertyAttributes *)attributes {
@@ -3234,7 +3206,6 @@
         }
     }
 
-
     if (cancelTapped || (self.selectedCellIndexPath && self.dataStore.defaultDataDefinition.requireEditingModeToEditPropertyValues)) {
         [detailModel rollbackToInitialCellValues];
 
@@ -3256,7 +3227,6 @@
     [self commitAndProcessChangesForDetailModel:[self modelForViewController:detailViewController]];
 
     [self discardTempItem];
-
 
     // call the delegates
     [super handleDetailViewControllerWillDismiss:detailViewController cancelButtonTapped:cancelTapped doneButtonTapped:doneTapped];
@@ -3281,13 +3251,11 @@
 
 @end
 
-
 @implementation SCArrayOfStringsSection
 
 + (instancetype)sectionWithHeaderTitle:(NSString *)sectionHeaderTitle items:(NSMutableArray *)sectionItems {
     return [[[self class] alloc] initWithHeaderTitle:sectionHeaderTitle items:sectionItems];
 }
-
 
 - (instancetype)initWithHeaderTitle:(NSString *)sectionHeaderTitle items:(NSMutableArray *)sectionItems {
     SCArrayStore *stringsArrayStore = [SCArrayStore storeWithObjectsArray:sectionItems defaultDefiniton:[SCStringDefinition definition]];
@@ -3302,7 +3270,6 @@
 
 @end
 
-
 @interface SCSelectionSection ()
 
 - (void)buildSelectedItemsIndexesFromString:(NSString *)string;
@@ -3312,7 +3279,6 @@
 - (void)dismissViewController;
 
 @end
-
 
 @interface SCSelectionSection () {
     BOOL boundToNSNumber;
@@ -3352,8 +3318,8 @@
         _maximumSelections = 0;
         _autoDismissViewController = FALSE;
         _selectedItemsIndexes = [[NSMutableSet alloc] init];
-        _selectedCellTextColor = [UIColor linkColor];    
-        _deselectedCellTextColor = [UIColor labelColor]; 
+        _selectedCellTextColor = [UIColor linkColor];
+        _deselectedCellTextColor = [UIColor labelColor];
     }
 
     return self;
@@ -3410,7 +3376,6 @@
 
     return self;
 }
-
 
 - (void)buildSelectedItemsIndexesFromString:(NSString *)string {
     NSArray *selectionStrings = [string componentsSeparatedByString:@";"];
@@ -3500,7 +3465,7 @@
 - (void)configureCellForDisplay:(SCTableViewCell *)cell atIndex:(NSUInteger)index {
     if ([self.selectedItemsIndexes containsObject:[NSNumber numberWithUnsignedInteger:index]]) {
 
-        if (self.selectedCellAccessoryView) { 
+        if (self.selectedCellAccessoryView) {
             cell.accessoryType = UITableViewCellAccessoryNone;
             cell.accessoryView = self.selectedCellAccessoryView;
         }
@@ -3560,7 +3525,6 @@
     for (NSNumber *objectIndex in self.selectedItemsIndexes) {
         [selectedObjects addObject:[self.items objectAtIndex:[objectIndex intValue]]];
     }
-
 
     [super moveCellAtIndexPath:fromIndexPath toIndexPath:toIndexPath];
 
@@ -3669,7 +3633,7 @@
         }
     }
 
-    if (self.selectedCellAccessoryView) { 
+    if (self.selectedCellAccessoryView) {
         selectedCell.accessoryType = UITableViewCellAccessoryNone;
         selectedCell.accessoryView = self.selectedCellAccessoryView;
     }
@@ -3732,7 +3696,6 @@
 
 @end
 
-
 @interface SCObjectSelectionSection ()
 
 - (NSMutableSet *)boundMutableSet;
@@ -3742,7 +3705,6 @@
 - (void)selectedItemsIndexesModified;
 
 @end
-
 
 @interface SCObjectSelectionSection () {
     NSIndexPath *lastSelectedRowIndexPath;
@@ -3773,8 +3735,8 @@
         _maximumSelections = 0;
         _autoDismissViewController = FALSE;
         _selectedItemsIndexes = [[NSMutableSet alloc] init];
-        _selectedCellTextColor = [UIColor linkColor];    
-        _deselectedCellTextColor = [UIColor labelColor]; 
+        _selectedCellTextColor = [UIColor linkColor];
+        _deselectedCellTextColor = [UIColor labelColor];
 
         _intermediateEntityDefinition = nil;
     }
@@ -3813,7 +3775,6 @@
 
     return self;
 }
-
 
 - (NSMutableSet *)boundMutableSet {
     return (NSMutableSet *)self.boundValue;
@@ -3927,7 +3888,7 @@
 
 - (void)configureCellForDisplay:(SCTableViewCell *)cell atIndex:(NSUInteger)index {
     if ([self.selectedItemsIndexes containsObject:[NSNumber numberWithUnsignedInteger:index]]) {
-        if (self.selectedCellAccessoryView) { 
+        if (self.selectedCellAccessoryView) {
             cell.accessoryType = UITableViewCellAccessoryNone;
             cell.accessoryView = self.selectedCellAccessoryView;
         }
@@ -3940,7 +3901,7 @@
     }
 
     else {
-        cell.accessoryView = nil; 
+        cell.accessoryView = nil;
         cell.accessoryType = UITableViewCellAccessoryNone;
         cell.textLabel.textColor = self.deselectedCellTextColor;
     }
@@ -3981,7 +3942,6 @@
     for (NSNumber *objectIndex in self.selectedItemsIndexes) {
         [selectedObjects addObject:[self.items objectAtIndex:[objectIndex intValue]]];
     }
-
 
     [super moveCellAtIndexPath:fromIndexPath toIndexPath:toIndexPath];
 
@@ -4035,7 +3995,7 @@
         [self selectedItemsIndexesModified];
 
         selectedCell.accessoryType = UITableViewCellAccessoryNone;
-        selectedCell.accessoryView = nil; 
+        selectedCell.accessoryView = nil;
         selectedCell.textLabel.textColor = self.deselectedCellTextColor;
         [self.ownerTableViewModel valueChangedForSectionAtIndex:indexPath.section];
         [self performSelector:@selector(deselectLastSelectedRow) withObject:nil afterDelay:0.05];
@@ -4061,7 +4021,7 @@
         [self.selectedItemsIndexes removeAllObjects];
         UITableViewCell *oldCell = [tableView cellForRowAtIndexPath:oldIndexPath];
         oldCell.accessoryType = UITableViewCellAccessoryNone;
-        oldCell.accessoryView = nil; 
+        oldCell.accessoryView = nil;
         oldCell.textLabel.textColor = self.deselectedCellTextColor;
     }
 
@@ -4069,7 +4029,7 @@
     [self.selectedItemsIndexes addObject:itemIndex];
     [self selectedItemsIndexesModified];
 
-    if (self.selectedCellAccessoryView) { 
+    if (self.selectedCellAccessoryView) {
         selectedCell.accessoryType = UITableViewCellAccessoryNone;
         selectedCell.accessoryView = self.selectedCellAccessoryView;
     }

@@ -13,6 +13,81 @@ Unfortunately the phenomenal visual interface that [Sensible Cocoa](http://sensi
 ## NOTE
 Version 7.1.0 targets iOS 16 and later. `SCImagePickerCell` is intentionally excluded until it can be redesigned around PhotosUI without deprecated APIs.
 
+### IPv4 address editor
+
+`SCIPAddressCell` displays a title and four editable numeric octets separated by
+three dots. `SCPropertyTypeIPAddress` generates this cell for writable string
+properties, Core Data String attributes, dictionary entries, and user-defaults keys:
+
+```objective-c
+SCUserDefaultsDefinition *definition =
+    [SCUserDefaultsDefinition definitionWithUserDefaultsKeyNames:@[@"deviceIPAddress"]
+                                                     keyTitles:@[@"IP Address"]];
+SCPropertyDefinition *address =
+    [definition propertyDefinitionWithName:@"deviceIPAddress"];
+address.type = SCPropertyTypeIPAddress;
+address.required = YES;
+[self.tableViewModel generateSectionsForUserDefaultsDefinition:definition];
+```
+
+For Core Data, use a **String** attribute and set the entity property type:
+
+```objective-c
+SCEntityDefinition *definition =
+    [SCEntityDefinition definitionWithEntityName:@"Device"
+                          managedObjectContext:context
+                           propertyNamesString:@"ipAddress"];
+[definition propertyDefinitionWithName:@"ipAddress"].type = SCPropertyTypeIPAddress;
+[self.tableViewModel generateSectionsForObject:device withDefinition:definition];
+```
+
+Accepted edits update the managed object's NSString attribute through STV's
+normal Core Data store. Save the context/store using your app's usual policy;
+the cell does not introduce a separate save boundary or persistence format.
+
+For a manually constructed row:
+
+```objective-c
+SCIPAddressCell *cell =
+    [SCIPAddressCell cellWithText:@"IP Address"
+                     boundObject:NSUserDefaults.standardUserDefaults
+           ipAddressPropertyName:@"deviceIPAddress"];
+```
+
+The **bound value** is an `NSString` such as `@"192.168.80.12"`; the bound object
+is the owner of that property/key. Use the usual STV string data-store binding
+when editing an immutable NSString item itself, rather than expecting a local
+NSString variable to be mutated in place. Keep defaults key names free of dots.
+
+Each field rejects non-ASCII digits, more than three digits, and values above
+255, including pasted input. Deletion is allowed while editing, but a partially
+filled or invalid address cannot be committed. Complete values store canonical
+decimal octets without leading zeroes. All four fields empty stores `@""` when
+optional; set `required` (or `cell.valueRequired`) to reject empty input.
+Existing malformed stored data is not silently repaired or overwritten.
+`octetTextFields` exposes the four fields in address order for appearance
+customization. STV's input accessory Previous/Next buttons move between octets;
+Clear empties all four fields. Live/deferred commits and rollback use the usual
+STV binding behavior. This editor handles IPv4 only, not hostnames or IPv6.
+
+For a display-only address without a bound object:
+
+```objective-c
+SCIPAddressCell *cell = [SCIPAddressCell cellWithText:@"IP Address"];
+cell.readOnly = YES;
+cell.ipAddress = @"192.168.80.12";
+```
+
+Assigning `ipAddress` updates the display without saving or sending value-change
+callbacks. A read-only cell cannot focus, edit, clear, or commit. Bound cells
+still refresh from their bound value; generated readonly NSString properties
+select this mode automatically. The octet stack uses SCControlCell's standard
+title/margin/indentation column, matching neighboring text-field controls instead
+of hugging the trailing edge. Each octet fits its current digits with no reserved
+three-digit padding, so the body-font dots sit directly beside the numbers.
+On iPadOS 26 and later the numeric-keypad popover is disabled; older iPads use
+the full numbers/punctuation keyboard. Octet validation remains digit-only.
+
 ### 7.1.0: Objective-C API modernization
 
 - Properties use automatic synthesis by default, with underscored backing ivars.

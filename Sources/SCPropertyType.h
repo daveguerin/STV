@@ -52,5 +52,7 @@ typedef NS_ENUM(NSInteger, SCPropertyType) {
     /// Requests a custom cell, falling back to `SCCustomCell`.
     SCPropertyTypeCustom = 150,
     /// Suppresses generation of a cell for the property.
-    SCPropertyTypeNone = 160
+    SCPropertyTypeNone = 160,
+    /// Requests an SCIPAddressCell editing an IPv4 address stored as NSString.
+    SCPropertyTypeIPAddress = 170
 };
