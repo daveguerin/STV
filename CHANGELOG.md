@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+* Adds opt-in `SCCellActions.editMenu` for native row edit menus on touch-and-hold
+  and pointer secondary click, including native search results. The first
+  configured cell, section, or model provider wins; returning nil suppresses
+  the menu without falling back to legacy row actions.
+
 * Adds `SCIPAddressCell` and `SCPropertyTypeIPAddress` for four-octet IPv4
   editing with an NSString binding, including generated Core Data String
   attributes and user-defaults forms.

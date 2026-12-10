@@ -157,6 +157,10 @@
     deprecated cell implementation.
     */
 
+    if ((override || !self.editMenu) && actions.editMenu) {
+        self.editMenu = actions.editMenu;
+    }
+
     if ((override || !self.shouldShowMenu) && actions.shouldShowMenu) {
         self.shouldShowMenu = actions.shouldShowMenu;
     }

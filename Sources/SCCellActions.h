@@ -39,6 +39,8 @@ typedef NSObject *_Nullable (^SCCellBoundValueAction_Block)(SCTableViewCell *cel
 /// A block invoked when a table-view cell's custom button is tapped.
 typedef void (^SCCellCustomButtonTappedAction_Block)(SCTableViewCell *cell, NSIndexPath *_Nullable indexPath, UIButton *button);
 
+/// Supplies an edit menu for a visible row, or nil to suppress the menu.
+typedef UIMenu *_Nullable (^SCCellEditMenuAction_Block)(SCTableViewCell *cell, NSIndexPath *indexPath);
 /// A block that determines whether a table-view cell can perform an action.
 typedef BOOL (^SCCellCanPerformAction_Block)(SCTableViewCell *cell, NSIndexPath *_Nullable indexPath, SEL action, id _Nullable sender);
 /// A block that performs an action for a table-view cell.
@@ -538,6 +540,14 @@ typedef BOOL (^SCConditionalDetailModelCellAction_Block)(SCTableViewCell *cell, 
 /// };
 /// ```
 @property (nonatomic, copy, nullable) SCBOOLReturnCellAction_Block shouldShowMenu;
+
+/// Supplies a native edit menu for touch-and-hold or pointer secondary click.
+/// STV calls the first configured provider on the cell, section, or model,
+/// in that order. Returning nil or an empty menu suppresses the menu instead
+/// of falling back to another provider, system actions, or the legacy row menu.
+/// The block receives the visible cell and its index path, not the selected row.
+/// Controls and text inputs retain their own interactions.
+@property (nonatomic, copy, nullable) SCCellEditMenuAction_Block editMenu;
 
 
 /// Decides whether a command in the legacy editing menu is available.

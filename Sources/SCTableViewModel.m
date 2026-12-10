@@ -42,7 +42,15 @@
 }
 @end
 
-@interface SCTableViewModel () {
+@interface SCRowEditMenuBinding : NSObject
+@property (nonatomic, strong) UIEditMenuInteraction *interaction;
+@property (nonatomic, strong) UILongPressGestureRecognizer *longPress;
+@end
+
+@implementation SCRowEditMenuBinding
+@end
+
+@interface SCTableViewModel () <UIEditMenuInteractionDelegate, UIGestureRecognizerDelegate> {
     BOOL _loading;
     __weak UITableView *_keyboardInsetTable;
     CGRect _keyboardEndFrame;
@@ -51,8 +59,10 @@
     NSMutableSet<SCTableViewCell *> *_pendingHeightCells;
     BOOL _heightUpdateScheduled;
     BOOL _pendingHeightAnimation;
+    NSMapTable<UITableView *, SCRowEditMenuBinding *> *_rowEditMenus;
 }
 
+- (void)setRowEditMenuEnabled:(BOOL)enabled forTable:(UITableView *)table;
 - (void)removeKeyboardInset;
 - (void)reconcileKeyboardInset;
 - (void)scheduleHeightUpdates;
@@ -155,6 +165,10 @@
 }
 
 - (void)dealloc {
+    for (UITableView *table in _rowEditMenus.keyEnumerator.allObjects) {
+        [self setRowEditMenuEnabled:NO forTable:table];
+    }
+
     [self removeKeyboardInset];
     // Unregister from the shared model center
     [[SCModelCenter sharedModelCenter] unregisterModel:self];
@@ -163,6 +177,7 @@
 
 - (void)setTableView:(UITableView *)tableView {
     if (_tableView != tableView) {
+        [self setRowEditMenuEnabled:NO forTable:_tableView];
         [self removeKeyboardInset];
         _tableView.refreshControl = nil;
     }
@@ -178,6 +193,7 @@
         _tableView.dataSource = self;
         _tableView.delegate = self;
         _tableView.allowsSelectionDuringEditing = TRUE;
+        [self setRowEditMenuEnabled:YES forTable:_tableView];
     }
 
     if ([self.viewController isKindOfClass:[UITableViewController class]]) {
@@ -1964,9 +1980,143 @@
     }
 }
 
+#pragma mark - Row edit menus
+
+- (void)setRowEditMenuEnabled:(BOOL)enabled forTable:(UITableView *)table {
+    if (!table) {
+        return;
+    }
+
+    SCRowEditMenuBinding *binding = [_rowEditMenus objectForKey:table];
+    if (enabled && !binding) {
+        if (!_rowEditMenus) {
+            _rowEditMenus = [NSMapTable weakToStrongObjectsMapTable];
+        }
+
+        binding = [SCRowEditMenuBinding new];
+        binding.interaction = [[UIEditMenuInteraction alloc] initWithDelegate:self];
+        binding.longPress = [[UILongPressGestureRecognizer alloc] initWithTarget:self action:@selector(handleRowEditMenuLongPress:)];
+        binding.longPress.delegate = self;
+        binding.longPress.allowedTouchTypes = @[@(UITouchTypeDirect)];
+        // A successful hold must not also select or open the row on release.
+        binding.longPress.cancelsTouchesInView = YES;
+        binding.longPress.delaysTouchesBegan = NO;
+        binding.longPress.delaysTouchesEnded = NO;
+        [_rowEditMenus setObject:binding forKey:table];
+        [table addInteraction:binding.interaction];
+        [table addGestureRecognizer:binding.longPress];
+    }
+
+    else if (!enabled && binding) {
+        [binding.interaction dismissMenu];
+        [table removeInteraction:binding.interaction];
+        [table removeGestureRecognizer:binding.longPress];
+        [_rowEditMenus removeObjectForKey:table];
+    }
+
+}
+
+- (SCCellEditMenuAction_Block)rowEditMenuProviderForCell:(SCTableViewCell *)cell section:(SCTableViewSection *)section {
+    return cell.cellActions.editMenu ?: section.cellActions.editMenu ?: self.cellActions.editMenu;
+}
+
+- (SCTableViewCell *)rowEditMenuCellInTable:(UITableView *)table atPoint:(CGPoint)point indexPath:(NSIndexPath **)outIndexPath {
+    if (![_rowEditMenus objectForKey:table] || table.dataSource != self || table.delegate != self ||
+        table.isEditing || table.isDragging || table.isDecelerating || table.hasActiveDrag || self.swipeToDeleteActive ||
+        !CGRectContainsPoint(table.bounds, point)) {
+        return nil;
+    }
+
+    NSIndexPath *indexPath = [table indexPathForRowAtPoint:point];
+    UITableViewCell *visibleCell = indexPath ? [table cellForRowAtIndexPath:indexPath] : nil;
+    if (![visibleCell isKindOfClass:SCTableViewCell.class]) {
+        return nil;
+    }
+
+    SCTableViewCell *cell = (SCTableViewCell *)visibleCell;
+    SCTableViewSection *section = [self sectionAtIndex:indexPath.section];
+    if (!section || indexPath.row >= section.cellCount || cell.ownerSection != section || !cell.enabled ||
+        [cell isKindOfClass:SCFetchItemsCell.class] || cell == section.expandCollapseCell) {
+        return nil;
+    }
+
+    if ([section isKindOfClass:SCArrayOfItemsSection.class]) {
+        SCArrayOfItemsSection *itemsSection = (SCArrayOfItemsSection *)section;
+        if (cell == itemsSection.placeholderCell || cell == itemsSection.addNewItemCell) {
+            return nil;
+        }
+
+    }
+
+    // Walk the hit view's ancestors so nested text inputs and controls keep
+    // their native gestures, even in a custom STV cell.
+    UIView *hitView = [table hitTest:point withEvent:nil];
+    for (UIView *view = hitView; view && view != table; view = view.superview) {
+        if (view == cell) {
+            if (outIndexPath) {
+                *outIndexPath = indexPath;
+            }
+
+            return cell;
+        }
+
+        if ([view isKindOfClass:UIControl.class] || [view conformsToProtocol:@protocol(UITextInput)]) {
+            return nil;
+        }
+
+    }
+
+    return nil;
+}
+
+- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gestureRecognizer {
+    UITableView *table = (UITableView *)gestureRecognizer.view;
+    NSIndexPath *indexPath = nil;
+    SCTableViewCell *cell = [self rowEditMenuCellInTable:table atPoint:[gestureRecognizer locationInView:table] indexPath:&indexPath];
+    return cell && [self rowEditMenuProviderForCell:cell section:[self sectionAtIndex:indexPath.section]] != nil;
+}
+
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherGestureRecognizer {
+    // Scrolling can still start after a hold and will dismiss the menu.
+    return otherGestureRecognizer == ((UITableView *)gestureRecognizer.view).panGestureRecognizer;
+}
+
+- (void)handleRowEditMenuLongPress:(UILongPressGestureRecognizer *)gestureRecognizer {
+    if (gestureRecognizer.state == UIGestureRecognizerStateBegan) {
+        UITableView *table = (UITableView *)gestureRecognizer.view;
+        CGPoint point = [gestureRecognizer locationInView:table];
+        UIEditMenuConfiguration *configuration = [UIEditMenuConfiguration configurationWithIdentifier:nil sourcePoint:point];
+        [[_rowEditMenus objectForKey:table].interaction presentEditMenuWithConfiguration:configuration];
+    }
+
+}
+
+- (UIMenu *)editMenuInteraction:(UIEditMenuInteraction *)interaction menuForConfiguration:(UIEditMenuConfiguration *)configuration suggestedActions:(NSArray<UIMenuElement *> *)suggestedActions {
+    UITableView *table = (UITableView *)interaction.view;
+    NSIndexPath *indexPath = nil;
+    SCTableViewCell *cell = [self rowEditMenuCellInTable:table atPoint:configuration.sourcePoint indexPath:&indexPath];
+    if (cell) {
+        SCCellEditMenuAction_Block provider = [self rowEditMenuProviderForCell:cell section:[self sectionAtIndex:indexPath.section]];
+        if (provider) {
+            UIMenu *menu = provider(cell, indexPath);
+            if (menu) {
+                return menu;
+            }
+
+        }
+
+    }
+
+    // A nil delegate result would ask UIKit to show its suggested actions.
+    return [UIMenu menuWithChildren:@[]];
+}
+
 - (BOOL)tableView:(UITableView *)tableView shouldShowMenuForRowAtIndexPath:(NSIndexPath *)indexPath {
     SCTableViewSection *section = [self sectionAtIndex:indexPath.section];
-    SCTableViewCell *cell = (SCTableViewCell *)[self.tableView cellForRowAtIndexPath:indexPath];
+    SCTableViewCell *cell = (SCTableViewCell *)[tableView cellForRowAtIndexPath:indexPath];
+    if ([self rowEditMenuProviderForCell:cell section:section]) {
+        return NO;
+    }
 
     BOOL shouldShowMenu = NO;
     if (cell.cellActions.shouldShowMenu) {
@@ -1986,7 +2136,7 @@
 
 - (BOOL)tableView:(UITableView *)tableView canPerformAction:(SEL)operationAction forRowAtIndexPath:(NSIndexPath *)indexPath withSender:(id)sender {
     SCTableViewSection *section = [self sectionAtIndex:indexPath.section];
-    SCTableViewCell *cell = (SCTableViewCell *)[self.tableView cellForRowAtIndexPath:indexPath];
+    SCTableViewCell *cell = (SCTableViewCell *)[tableView cellForRowAtIndexPath:indexPath];
 
     BOOL canPerformAction = NO;
     if (cell.cellActions.canPerformAction) {
@@ -2006,7 +2156,7 @@
 
 - (void)tableView:(UITableView *)tableView performAction:(SEL)operationAction forRowAtIndexPath:(NSIndexPath *)indexPath withSender:(id)sender {
     SCTableViewSection *section = [self sectionAtIndex:indexPath.section];
-    SCTableViewCell *cell = (SCTableViewCell *)[self.tableView cellForRowAtIndexPath:indexPath];
+    SCTableViewCell *cell = (SCTableViewCell *)[tableView cellForRowAtIndexPath:indexPath];
 
     if (cell.cellActions.performAction) {
         cell.cellActions.performAction(cell, indexPath, operationAction, sender);
@@ -2077,6 +2227,10 @@
 #pragma mark Deferred image loading (UIScrollViewDelegate)
 
 - (void)scrollViewWillBeginDragging:(UIScrollView *)scrollView {
+    if ([scrollView isKindOfClass:UITableView.class]) {
+        [[_rowEditMenus objectForKey:(UITableView *)scrollView].interaction dismissMenu];
+    }
+
     [self clearLastReturnedCellData];
 
     if (self.activeCell) {
@@ -2640,6 +2794,8 @@
 - (void)setTableView:(UITableView *)tableView {
     [self detachSearchController];
     [super setTableView:tableView];
+    UITableViewController *resultsController = (UITableViewController *)_searchController.searchResultsController;
+    [self setRowEditMenuEnabled:tableView != nil forTable:resultsController.tableView];
     [self attachSearchController];
 }
 
@@ -2657,6 +2813,8 @@
         _searchController.active = NO;
         [self detachSearchController];
         if (_searchController) {
+            UITableViewController *resultsController = (UITableViewController *)_searchController.searchResultsController;
+            [self setRowEditMenuEnabled:NO forTable:resultsController.tableView];
             self.searchBar = nil;
         }
 
@@ -2666,8 +2824,12 @@
 
 - (void)initDisplayController {
     SCTableViewController *resultsViewController = [[SCTableViewController alloc] initWithStyle:self.trueTableView.style];
-    resultsViewController.tableView.dataSource = self;
-    resultsViewController.tableView.delegate = self;
+    UITableView *resultsTable = resultsViewController.tableView;
+    // The parent array model owns the results table's data and interactions.
+    resultsViewController.tableViewModel.tableView = nil;
+    resultsTable.dataSource = self;
+    resultsTable.delegate = self;
+    [self setRowEditMenuEnabled:self.trueTableView != nil forTable:resultsTable];
     _searchController = [[UISearchController alloc] initWithSearchResultsController:resultsViewController];
     _searchController.searchResultsUpdater = self;
     _searchController.delegate = self;
