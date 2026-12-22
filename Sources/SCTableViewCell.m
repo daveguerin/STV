@@ -43,6 +43,7 @@
 @property (nonatomic) BOOL sc_authoredContentBadgeVisible;
 - (void)sc_installBadgeConstraintsForAuthoredContent;
 @property (nonatomic, copy) NSString *sc_layoutKey;
+@property (nonatomic, strong) UILayoutGuide *sc_symbolColumn;
 @property (nonatomic, strong) UILayoutGuide *sc_textGroup;
 @property (nonatomic, strong) UILayoutGuide *sc_controlGroup;
 - (UILayoutGuide *)sc_controlGuideAddingConstraints:(NSMutableArray *)constraints;
@@ -494,6 +495,30 @@
     [NSLayoutConstraint activateConstraints:constraints];
 }
 
+// Align menu symbols without stretching them or constraining larger artwork.
+- (NSLayoutXAxisAnchor *)sc_imageTrailingAnchorAddingConstraints:(NSMutableArray *)constraints {
+    UIImageView *image = self.imageView;
+    image.contentMode = UIViewContentModeScaleAspectFit;
+    UILayoutGuide *margins = self.contentView.layoutMarginsGuide;
+    [constraints addObject:[image.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor]];
+    if (!image.image.isSymbolImage) {
+        [constraints addObject:[image.leadingAnchor constraintEqualToAnchor:margins.leadingAnchor]];
+        return image.trailingAnchor;
+    }
+
+    if (!self.sc_symbolColumn) {
+        self.sc_symbolColumn = [[UILayoutGuide alloc] init];
+        [self.contentView addLayoutGuide:self.sc_symbolColumn];
+    }
+
+    UILayoutGuide *column = self.sc_symbolColumn;
+    NSLayoutConstraint *width = [column.widthAnchor constraintEqualToConstant:36];
+    // Above the optional control gap (749), below image compression (750).
+    width.priority = 749.5;
+    [constraints addObjectsFromArray:@[width, [column.leadingAnchor constraintEqualToAnchor:margins.leadingAnchor], [column.topAnchor constraintEqualToAnchor:image.topAnchor], [column.bottomAnchor constraintEqualToAnchor:image.bottomAnchor], [column.widthAnchor constraintGreaterThanOrEqualToAnchor:image.widthAnchor], [image.centerXAnchor constraintEqualToAnchor:column.centerXAnchor]]];
+    return column.trailingAnchor;
+}
+
 - (void)sc_installContentConstraints {
     if (self.cellCreatedInIB || [self isKindOfClass:[SCControlCell class]]) {
         return;
@@ -550,13 +575,11 @@
     NSLayoutXAxisAnchor *leading = margins.leadingAnchor;
     if (imageVisible) {
         UIImageView *image = self.imageView;
-        image.contentMode = UIViewContentModeScaleAspectFit;
-        [constraints addObjectsFromArray:@[[image.leadingAnchor constraintEqualToAnchor:leading], [image.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor]]];
+        leading = [self sc_imageTrailingAnchorAddingConstraints:constraints];
         NSLayoutConstraint *imageTop = [image.topAnchor constraintGreaterThanOrEqualToAnchor:self.contentView.topAnchor constant:8];
         NSLayoutConstraint *imageBottom = [image.bottomAnchor constraintLessThanOrEqualToAnchor:self.contentView.bottomAnchor constant:-8];
         imageTop.priority = imageBottom.priority = 750;
         [constraints addObjectsFromArray:@[imageTop, imageBottom]];
-        leading = image.trailingAnchor;
     }
 
     [constraints addObject:[group.leadingAnchor constraintEqualToAnchor:leading constant:imageVisible ? 8 : 0]];
@@ -630,9 +653,8 @@
         }
     }
     if (imageVisible) {
-        UIImageView *image = self.imageView;
-        image.contentMode = UIViewContentModeScaleAspectFit;
-        [constraints addObjectsFromArray:@[[image.leadingAnchor constraintEqualToAnchor:margins.leadingAnchor], [image.centerYAnchor constraintEqualToAnchor:self.contentView.centerYAnchor], [group.leadingAnchor constraintEqualToAnchor:image.trailingAnchor constant:8]]];
+        NSLayoutXAxisAnchor *trailing = [self sc_imageTrailingAnchorAddingConstraints:constraints];
+        [constraints addObject:[group.leadingAnchor constraintEqualToAnchor:trailing constant:8]];
     }
 
     else {

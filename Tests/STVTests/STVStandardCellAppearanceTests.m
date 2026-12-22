@@ -49,6 +49,30 @@
     }];
 }
 
+- (void)testMenuSymbolsShareAColumnWithoutResizingImages {
+    UIImageSymbolConfiguration *configuration = [UIImageSymbolConfiguration configurationWithScale:UIImageSymbolScaleLarge];
+    for (NSNumber *width in @[@390, @1032]) {
+        CGFloat titleOffset = 0;
+        CGFloat iconCenter = 0;
+        for (NSString *name in @[@"doc", @"square.fill", @"pianokeys.inverse", @"person.2"]) {
+            UIImage *symbol = [UIImage systemImageNamed:name withConfiguration:configuration];
+            for (SCTableViewCell *cell in [self showStandardCellsWithImage:symbol width:width.doubleValue]) {
+                CGRect image = [cell.imageView alignmentRectForFrame:cell.imageView.frame];
+                CGFloat leading = CGRectGetMinX(cell.contentView.layoutMarginsGuide.layoutFrame);
+                CGFloat offset = CGRectGetMinX(cell.textLabel.frame) - leading;
+                if (!titleOffset) {
+                    titleOffset = offset;
+                    iconCenter = CGRectGetMidX(image) - leading;
+                }
+                XCTAssertEqualWithAccuracy(offset, titleOffset, 0.5, @"%@ %@", cell.class, name);
+                XCTAssertEqualWithAccuracy(CGRectGetMidX(image) - leading, iconCenter, 0.5, @"%@ %@", cell.class, name);
+                XCTAssertEqualWithAccuracy(image.size.width, cell.imageView.intrinsicContentSize.width, 0.5);
+                XCTAssertGreaterThanOrEqual(CGRectGetMinX(cell.textLabel.frame) - CGRectGetMaxX(image), 7.5);
+            }
+        }
+    }
+}
+
 - (void)testImagesKeepIntrinsicAlignmentSizeIncludingLargerCallerImages {
     UIImage *symbol = [UIImage systemImageNamed:@"gearshape.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:64 weight:UIImageSymbolWeightRegular]];
     for (UIImage *image in @[symbol, [self bitmapWithSize:CGSizeMake(80, 60)]]) {
