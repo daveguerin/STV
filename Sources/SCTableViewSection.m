@@ -18,6 +18,10 @@
 #import "SCTableViewModel.h"
 #import <objc/runtime.h>
 
+@interface SCTableViewCell (SCUniqueValidation)
+@property (nonatomic, copy, nullable) NSString *sc_uniqueWithin;
+@end
+
 @interface SCTableViewSection ()
 
 @property (nonatomic, strong) NSMutableArray *cells;
@@ -1051,6 +1055,7 @@
     cell.boundPropertyDataType = propertyDefinition.dataType;
     [self setEditableStateForCell:cell withPropertyDefinition:propertyDefinition inEditingMode:editing];
     cell.valueRequired = propertyDefinition.required;
+    cell.sc_uniqueWithin = propertyDefinition.uniqueWithin;
     cell.autoValidateValue = propertyDefinition.autoValidate;
 
     SCPropertyAttributes *propertyAttributes = propertyDefinition.attributes;

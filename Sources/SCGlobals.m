@@ -246,6 +246,15 @@
 
 @implementation SCUtilities
 
++ (NSString *)uniqueStringForString:(NSString *)string existingStrings:(NSArray<NSString *> *)existingStrings {
+    NSSet *used = [NSSet setWithArray:existingStrings];
+    NSString *candidate = string;
+    for (NSUInteger i = 0; i < used.count && [used containsObject:candidate]; i++) {
+        candidate = [NSString stringWithFormat:@"%@ (%lu)", string, (unsigned long)(i + 1)];
+    }
+    return candidate;
+}
+
 + (BOOL)is_iPad {
     return [UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad;
 }

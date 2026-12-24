@@ -34,6 +34,7 @@
 @interface SCTableViewCell ()
 
 @property (nonatomic, strong) NSObject *initialBoundValue;
+@property (nonatomic, copy, nullable) NSString *sc_uniqueWithin;
 @property (nonatomic, strong) NSObject *sc_primitiveDraftIdentity;
 
 @property (nonatomic, strong) NSLayoutConstraint *sc_heightConstraint;
@@ -846,9 +847,47 @@
     return value;
 }
 
+- (BOOL)sc_valueIsUniqueWithin:(NSString *)scope {
+    if (![self isKindOfClass:SCControlCell.class] || ![self.boundObject isKindOfClass:NSManagedObject.class]) {
+        NSLog(@"STV: uniqueWithin requires a Core Data control binding.");
+        return NO;
+    }
+    NSManagedObject *object = (NSManagedObject *)self.boundObject;
+    NSManagedObjectContext *context = object.managedObjectContext;
+    NSString *key = self.boundPropertyName;
+    BOOL entityWide = [scope isEqualToString:object.entity.name];
+    NSRelationshipDescription *relationship = object.entity.relationshipsByName[scope];
+    if (!context || !key || !object.entity.attributesByName[key] || (!entityWide && (!relationship || relationship.isToMany))) {
+        NSLog(@"STV: Invalid uniqueWithin '%@' for %@.%@", scope, object.entity.name, key);
+        return NO;
+    }
+
+    id value = ((SCControlCell *)self).controlValue;
+    if (!value || ([value isKindOfClass:NSString.class] && ![value length])) {
+        return YES;
+    }
+    NSFetchRequest *request = [[NSFetchRequest alloc] init];
+    request.entity = object.entity;
+    request.predicate = entityWide ? [NSPredicate predicateWithFormat:@"%K == %@", key, value] : [NSPredicate predicateWithFormat:@"%K == %@ AND %K == %@", key, value, scope, [object valueForKey:scope]];
+    // One match may be the draft itself. Compare identity in this context so
+    // temporary IDs and pending edits work without saving or obtaining IDs.
+    request.fetchLimit = 2;
+    NSError *error = nil;
+    NSArray *matches = [context executeFetchRequest:request error:&error];
+    if (!matches) {
+        NSLog(@"STV: Uniqueness fetch failed: %@ (%ld)", error.domain, (long)error.code);
+        return NO;
+    }
+    return !matches.count || (matches.count == 1 && matches.firstObject == object);
+}
+
 - (BOOL)valueIsValid {
     if (!self.enabled) {
         return YES;
+    }
+
+    if (self.sc_uniqueWithin && ![self sc_valueIsUniqueWithin:self.sc_uniqueWithin]) {
+        return NO;
     }
 
     if (self.cellActions.valueIsValid) {

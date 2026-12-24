@@ -32,7 +32,12 @@
     NSEntityDescription *entity = [[NSEntityDescription alloc] init];
     entity.name = @"Item";
     entity.managedObjectClassName = @"NSManagedObject";
-    entity.properties = @[nameAttribute];
+    NSRelationshipDescription *parent = [[NSRelationshipDescription alloc] init];
+    parent.name = @"parent";
+    parent.destinationEntity = entity;
+    parent.maxCount = 1;
+    parent.optional = YES;
+    entity.properties = @[nameAttribute, parent];
 
     NSManagedObjectModel *model = [[NSManagedObjectModel alloc] init];
     model.entities = @[entity];
@@ -46,6 +51,73 @@
     context.persistentStoreCoordinator = coordinator;
 
     return [SCEntityDefinition definitionWithEntityName:entity.name managedObjectContext:context propertyNamesString:@"name"];
+}
+
+- (void)testUniqueWithinGeneratedField {
+    SCEntityDefinition *definition = [self testEntityDefinition];
+    NSManagedObjectContext *context = definition.managedObjectContext;
+    NSManagedObject * (^make)(NSString *) = ^NSManagedObject *(NSString *name) {
+        NSManagedObject *item = [NSEntityDescription insertNewObjectForEntityForName:@"Item" inManagedObjectContext:context];
+        [item setValue:name forKey:@"name"];
+        return item;
+    };
+    NSManagedObject *first = make(@"First");
+    NSManagedObject *second = make(@"Second");
+    NSManagedObject *other = make(@"Taken");
+    [other setValue:first forKey:@"parent"];
+    XCTAssertTrue([context save:nil]);
+    NSManagedObject *item = make(@"Mine");
+    [item setValue:second forKey:@"parent"];
+    SCPropertyDefinition *property = [definition propertyDefinitionWithName:@"name"];
+    property.required = YES;
+    definition.requireEditingModeToEditPropertyValues = NO;
+    SCTextFieldCell * (^field)(NSString *) = ^SCTextFieldCell *(NSString *scope) {
+        property.uniqueWithin = scope;
+        SCTableViewModel *model = [[SCTableViewModel alloc] init];
+        [model generateSectionsForObject:item withDefinition:definition];
+        SCTextFieldCell *cell = (SCTextFieldCell *)[model cellWithBoundPropertyName:@"name"];
+        XCTAssertNotNil(cell);
+        cell.textField.text = @"Taken";
+        return cell;
+    };
+    XCTAssertTrue(field(nil).valueIsValid);
+    XCTAssertFalse(field(@"Item").valueIsValid);
+    SCTextFieldCell *cell = field(@"parent");
+    XCTAssertTrue(cell.valueIsValid);
+    [item setValue:first forKey:@"parent"];
+    XCTAssertFalse(cell.valueIsValid);
+    cell.textField.text = @"Mine";
+    XCTAssertTrue(cell.valueIsValid);
+    cell.textField.text = @"taken";
+    XCTAssertTrue(cell.valueIsValid);
+    cell.textField.text = @"";
+    XCTAssertFalse(cell.valueIsValid);
+    NSManagedObject *pending = make(@"Pending");
+    [pending setValue:first forKey:@"parent"];
+    cell.textField.text = @"Pending";
+    XCTAssertFalse(cell.valueIsValid);
+    [context deleteObject:pending];
+    XCTAssertTrue(cell.valueIsValid);
+    XCTAssertFalse(field(@"typo").valueIsValid);
+    cell.cellActions.valueIsValid = ^BOOL(SCTableViewCell *sender, NSIndexPath *indexPath) { return YES; };
+    cell.textField.text = @"Taken";
+    XCTAssertFalse(cell.valueIsValid);
+    [item setValue:nil forKey:@"parent"];
+    XCTAssertTrue(cell.valueIsValid);
+    [other setValue:nil forKey:@"parent"];
+    XCTAssertFalse(cell.valueIsValid);
+    [other setValue:@"Changed" forKey:@"name"];
+    XCTAssertTrue(cell.valueIsValid);
+}
+
+- (void)testUniqueStringUsesFirstFreeSuffix {
+    NSMutableArray *names = [NSMutableArray arrayWithObjects:@"Song", @"Song (2)", nil];
+    XCTAssertEqualObjects([SCUtilities uniqueStringForString:@"song" existingStrings:names], @"song");
+    XCTAssertEqualObjects([SCUtilities uniqueStringForString:@"Song" existingStrings:names], @"Song (1)");
+    for (int i = 1; i <= 10000; i++) {
+        [names addObject:[NSString stringWithFormat:@"Song (%d)", i]];
+    }
+    XCTAssertEqualObjects([SCUtilities uniqueStringForString:@"Song" existingStrings:names], @"Song (10001)");
 }
 
 - (void)testCommitDataWithErrorReportsSaveFailureWithoutTerminatingHost {

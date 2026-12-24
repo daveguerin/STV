@@ -95,7 +95,16 @@ NS_ASSUME_NONNULL_BEGIN
 /// Set to TRUE if property is a required property. Default: FALSE.
 @property (nonatomic, readwrite) BOOL required;
 
-/// Enables the generated cell's built-in validation. Default: YES.
+/// Checks a generated Core Data control's proposed value for exact duplicates.
+/// Use the bound entity's name for all records or a to-one relationship name
+/// for records sharing the same parent (including a nil parent). Default nil
+/// disables this check. Empty text is left to required/custom validation.
+/// Invalid scopes and fetch errors fail validation. This check precedes custom
+/// validation; it is not a persistent store constraint.
+@property (nonatomic, copy, nullable) NSString *uniqueWithin;
+
+/// Enables the generated cell's subclass validation. Default: YES.
+/// The separate `uniqueWithin` check runs regardless of this flag.
 /// A `valueIsValid` action on the cell, section, or model takes precedence
 /// regardless of this flag. With no action and this flag set to NO, the
 /// cell skips its built-in validation, including required-value checks.

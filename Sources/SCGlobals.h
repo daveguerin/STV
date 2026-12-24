@@ -190,6 +190,10 @@ typedef NS_ENUM(NSInteger, SCDataType) {
 @interface SCUtilities : NSObject {
 }
 
+/// Returns the original string if unused, otherwise the first available
+/// numbered variant, starting at " (1)". Comparison is case sensitive.
++ (NSString *)uniqueStringForString:(NSString *)string existingStrings:(NSArray<NSString *> *)existingStrings;
+
 /// Returns whether the current device reports the iPad user-interface idiom.
 + (BOOL)is_iPad;
 

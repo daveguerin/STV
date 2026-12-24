@@ -197,7 +197,8 @@ typedef NS_ENUM(NSInteger, SCTableViewCellSizingMode) {
 @property (nonatomic, readwrite) BOOL autoValidateValue;
 
 /// Whether the cell currently passes validation. Disabled cells return YES.
-/// Otherwise, the first available `valueIsValid` action on the cell, section,
+/// Enabled cells first check any configured `uniqueWithin` scope. If it
+/// passes, the first available `valueIsValid` action on the cell, section,
 /// or model determines the result. Without an action, `autoValidateValue`
 /// selects subclass `getValueIsValid` rules; when NO, the result is YES.
 @property (nonatomic, readonly) BOOL valueIsValid;
